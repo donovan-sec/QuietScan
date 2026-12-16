@@ -142,7 +142,9 @@ func parseOUIJSON(body []byte) (OUIDatabase, error) {
 	// First, try simple map form (prefix -> vendor).
 	var simple OUIDatabase
 	if err := json.Unmarshal(body, &simple); err == nil && len(simple) > 0 {
-		return simple, nil
+		if db := normalizeOUIDatabase(simple); len(db) > 0 {
+			return db, nil
+		}
 	}
 
 	// Fallback: parse list of assignments (used by regauth.standards.ieee.org).
@@ -164,7 +166,10 @@ func parseOUIJSON(body []byte) (OUIDatabase, error) {
 		if vendor == "" {
 			continue
 		}
-		prefix := strings.ToUpper(strings.ReplaceAll(rawPrefix, "-", ":"))
+		prefix := normalizePrefix(rawPrefix)
+		if prefix == "" {
+			continue
+		}
 		db[prefix] = vendor
 	}
 	if len(db) == 0 {
@@ -281,6 +286,19 @@ func parseWiresharkManuf(body []byte) (OUIDatabase, error) {
 		return nil, fmt.Errorf("no OUI entries decoded from manuf format")
 	}
 	return db, nil
+}
+
+// normalizeOUIDatabase rewrites keys into the AA:BB:CC form LookupVendor uses.
+func normalizeOUIDatabase(in OUIDatabase) OUIDatabase {
+	out := make(OUIDatabase, len(in))
+	for prefix, vendor := range in {
+		normalized := normalizePrefix(prefix)
+		if normalized == "" || vendor == "" {
+			continue
+		}
+		out[normalized] = vendor
+	}
+	return out
 }
 
 func normalizePrefix(raw string) string {

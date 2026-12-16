@@ -43,17 +43,16 @@ func arpScanWithArpScan(ips []string) map[string]string {
 
 		// Build command: sudo arp-scan <ip1> <ip2> ...
 		args := append([]string{"arp-scan"}, batch...)
-		cmd := exec.Command("sudo", args...)
 
-		// Apply timeout
+		// Apply timeout. cancel must run each iteration; defer would hold every
+		// batch's timer until arpScanWithArpScan returns.
 		timeout := time.Duration(currentTimeoutMs) * time.Millisecond
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
-		defer cancel()
-
-		cmd = exec.CommandContext(ctx, "sudo", args...)
+		cmd := exec.CommandContext(ctx, "sudo", args...)
 
 		// Execute command
 		output, err := cmd.Output()
+		cancel()
 		if err != nil {
 			// Batch failed - fall back to passive ARP for these IPs
 			fmt.Fprintf(os.Stderr, "WARNING: arp-scan batch failed, falling back to passive ARP for this batch\n")

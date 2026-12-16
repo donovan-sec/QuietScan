@@ -36,7 +36,7 @@ func SaveScanResult(r *types.ScanResult) {
     FileLock.Lock()
     defer FileLock.Unlock()
 
-    h := LoadHistory()
+    h := loadHistory()
     if r != nil {
         h = append([]types.ScanResult{*r}, h...)
         if len(h) > 5 {
