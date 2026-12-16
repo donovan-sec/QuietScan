@@ -19,7 +19,9 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: "1.26.x"
+          # go.mod requires 1.26.12. The 1.26.x channel installed 1.26.11 and
+          # setup-go sets GOTOOLCHAIN=local, so the build refused to start.
+          go-version: "1.26.12"
 
       - name: Install Fyne system dependencies
         run: |
