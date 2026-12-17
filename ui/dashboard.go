@@ -103,7 +103,8 @@ func RenderDashboard(win fyne.Window, latest *types.ScanResult) {
 		}
 	}
 
-	scanBtn := widget.NewButton("Scan Now", func() {
+	var scanBtn *widget.Button
+	scanBtn = widget.NewButton("Scan Now", func() {
 		// Get subnet input
 		subnetInput := strings.TrimSpace(subnetEntry.Text)
 
@@ -148,33 +149,42 @@ func RenderDashboard(win fyne.Window, latest *types.ScanResult) {
 			return
 		}
 
+		// One scan at a time. A second click before this returns would start
+		// another probe loop and race the progress widgets.
+		scanBtn.Disable()
 		statusLabel.SetText("Scanning… Polite Mode Enabled")
 		progressBar.Show()
 		progressLabel.Show()
 		progressBar.SetValue(0)
 
 		go func() {
+			defer fyne.Do(func() { scanBtn.Enable() })
+
 			res := scanner.RunPoliteScanWithIPs(ips, adapterToUse, subnetDisplay, func(current, total int) {
-				// Update progress (Fyne widgets are thread-safe)
 				progress := float64(current) / float64(total)
-				progressBar.SetValue(progress)
 				remaining := total - current
-				progressLabel.SetText(fmt.Sprintf("%d hosts remaining", remaining))
+				// Widget updates from a worker must run on the Fyne thread.
+				fyne.Do(func() {
+					progressBar.SetValue(progress)
+					progressLabel.SetText(fmt.Sprintf("%d hosts remaining", remaining))
+				})
 			})
 			storage.SaveScanResult(res)
 
-			// Final update
-			progressBar.SetValue(1.0)
-			progressLabel.SetText("0 hosts remaining")
+			fyne.Do(func() {
+				progressBar.SetValue(1.0)
+				progressLabel.SetText("0 hosts remaining")
+			})
 
-			// Brief delay to show completion, then hide progress bar
+			// Brief delay to show completion, then hide progress bar.
 			time.Sleep(500 * time.Millisecond)
-			progressBar.Hide()
-			progressLabel.Hide()
-
-			lastScanLabel.SetText("Last Scan: " + res.Timestamp.Format(time.RFC1123))
-			table.UpdateData(res)
-			statusLabel.SetText("Scan complete.")
+			fyne.DoAndWait(func() {
+				progressBar.Hide()
+				progressLabel.Hide()
+				lastScanLabel.SetText("Last Scan: " + res.Timestamp.Format(time.RFC1123))
+				table.UpdateData(res)
+				statusLabel.SetText("Scan complete.")
+			})
 		}()
 	})
 

@@ -75,7 +75,6 @@ func ExportToCSV(result *types.ScanResult) (string, error) {
 	defer file.Close()
 
 	writer := csv.NewWriter(file)
-	defer writer.Flush()
 
 	// Write header
 	header := []string{"IP Address", "MAC Address", "Vendor", "Hostname"}
@@ -94,6 +93,11 @@ func ExportToCSV(result *types.ScanResult) (string, error) {
 		if err := writer.Write(sanitizeCSVRecord(record)); err != nil {
 			return "", fmt.Errorf("failed to write CSV record: %v", err)
 		}
+	}
+
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return "", fmt.Errorf("failed to flush CSV: %v", err)
 	}
 
 	return filepath, nil
@@ -134,7 +138,6 @@ func ExportToCSVWithMetadata(result *types.ScanResult) (string, error) {
 	defer file.Close()
 
 	writer := csv.NewWriter(file)
-	defer writer.Flush()
 
 	// Write metadata as header rows (using a comment-like format)
 	// Note: Standard CSV doesn't support comments, so we'll add metadata as regular rows
@@ -170,6 +173,11 @@ func ExportToCSVWithMetadata(result *types.ScanResult) (string, error) {
 		if err := writer.Write(sanitizeCSVRecord(record)); err != nil {
 			return "", fmt.Errorf("failed to write CSV record: %v", err)
 		}
+	}
+
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return "", fmt.Errorf("failed to flush CSV: %v", err)
 	}
 
 	return filepath, nil

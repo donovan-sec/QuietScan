@@ -203,7 +203,12 @@ func NewResultsTableWithWindow(latest *types.ScanResult, window fyne.Window) *Re
 					cellText = "Hostname"
 				}
 			} else {
-				dev := rt.FilteredDevices[i.Row-1]
+				idx := i.Row - 1
+				if idx < 0 || idx >= len(rt.FilteredDevices) {
+					label.SetText("")
+					return
+				}
+				dev := rt.FilteredDevices[idx]
 				switch i.Col {
 				case 0:
 					cellText = dev.IP

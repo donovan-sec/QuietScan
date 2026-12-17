@@ -19,6 +19,7 @@ func RenderUpdateModal(win fyne.Window) {
 	closeBtn := widget.NewButton("Close", nil)
 
 	applyBtn.Disable()
+	var downloaded vendordb.OUIDatabase
 	var masterSource string
 
 	content := container.NewVBox(
@@ -46,21 +47,31 @@ func RenderUpdateModal(win fyne.Window) {
 
 			local, err := vendordb.LoadLocalOUI()
 			if err != nil {
-				status.SetText("Error loading local OUI file: " + err.Error())
-				updateBtn.Enable()
+				fyne.Do(func() {
+					status.SetText("Error loading local OUI file: " + err.Error())
+					updateBtn.Enable()
+				})
 				return
 			}
 
 			master, source, err := vendordb.FetchMasterOUI()
-			if err != nil {
-				status.SetText("Error downloading IEEE OUI list: " + err.Error())
-				updateBtn.Enable()
+			if err != nil || len(master) == 0 {
+				fyne.Do(func() {
+					if err != nil {
+						status.SetText("Error downloading IEEE OUI list: " + err.Error())
+					} else {
+						status.SetText("Downloaded vendor database was empty. Local database was not changed.")
+					}
+					updateBtn.Enable()
+				})
 				return
 			}
+			// Keep the download. Apply must not fetch again: a failed refetch
+			// used to save an empty database over the local OUI file.
+			downloaded = master
 			masterSource = source
 
 			diff := vendordb.DiffOUI(local, master)
-
 			summary := fmt.Sprintf(
 				"Source: %s\nNew Vendors: %d\nUpdated Vendors: %d\nRemoved Vendors: %d\nMaster Count: %d\nLocal Count: %d",
 				masterSource,
@@ -71,30 +82,46 @@ func RenderUpdateModal(win fyne.Window) {
 				diff.TotalLocal,
 			)
 
-			progress.SetText(summary)
-			status.SetText("Update ready. Click 'Apply Update' to finish.")
-
-			applyBtn.Enable()
+			fyne.Do(func() {
+				progress.SetText(summary)
+				status.SetText("Update ready. Click 'Apply Update' to finish.")
+				applyBtn.Enable()
+			})
 		}()
 	}
 
 	applyBtn.OnTapped = func() {
+		if len(downloaded) == 0 {
+			status.SetText("No vendor database downloaded yet.")
+			return
+		}
+		snapshot := downloaded
+		source := masterSource
 		applyBtn.Disable()
 		status.SetText("Applying update…")
 
 		go func() {
-			local, _ := vendordb.LoadLocalOUI()
-			master, source, _ := vendordb.FetchMasterOUI()
-
-			merged := vendordb.ApplyOUIUpdate(local, master)
-
-			if err := vendordb.SaveLocalOUI(merged); err != nil {
-				status.SetText("Error saving updated database: " + err.Error())
+			merged := vendordb.ApplyOUIUpdate(nil, snapshot)
+			if len(merged) == 0 {
+				fyne.Do(func() {
+					status.SetText("Refusing to save an empty vendor database.")
+					applyBtn.Enable()
+				})
 				return
 			}
 
-			status.SetText(fmt.Sprintf("Vendor database successfully updated! (source: %s)", source))
-			progress.SetText("")
+			if err := vendordb.SaveLocalOUI(merged); err != nil {
+				fyne.Do(func() {
+					status.SetText("Error saving updated database: " + err.Error())
+					applyBtn.Enable()
+				})
+				return
+			}
+
+			fyne.Do(func() {
+				status.SetText(fmt.Sprintf("Vendor database successfully updated! (source: %s)", source))
+				progress.SetText("")
+			})
 		}()
 	}
 

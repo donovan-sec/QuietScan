@@ -93,6 +93,6 @@ If you're upgrading from a previous version that stored `results.json` in the cu
 
 ## Requirements
 
-- Go 1.21 or later
+- Go 1.26.12 or later
 - CGO enabled (for GUI support)
 - Network access to your local subnet

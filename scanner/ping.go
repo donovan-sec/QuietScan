@@ -144,28 +144,13 @@ func PingHost(ip string) bool {
 		return false
 	}
 
-	timeoutMs := currentTimeoutMs
-	// Clamp ping timeout to reasonable values (ping command has its own limits)
-	if timeoutMs > 5000 {
-		timeoutMs = 5000 // ping command max is typically around 5 seconds
-	}
-
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		// Windows: -w is timeout in milliseconds
-		cmd = exec.Command("ping", "-n", "1", "-w", fmt.Sprintf("%d", timeoutMs), ip)
-	} else {
-		// macOS/Linux: -c for count, -W for timeout (milliseconds)
-		cmd = exec.Command("ping", "-c", "1", "-W", fmt.Sprintf("%d", timeoutMs), ip)
-	}
-	hideWindow(cmd)
-
-	// Create context with timeout
+	// Create context with timeout. This is the hard deadline.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(currentTimeoutMs)*time.Millisecond)
 	defer cancel()
 
-	// Attach context to command
-	cmd = exec.CommandContext(ctx, cmd.Path, cmd.Args[1:]...)
+	// ping's own timeout flag uses different units per OS. See pingArgs.
+	args := pingArgs(runtime.GOOS, currentTimeoutMs, ip)
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	hideWindow(cmd)
 
 	out, err := cmd.Output()
@@ -401,6 +386,35 @@ func RunPoliteScanWithIPs(ips []string, adapter, subnet string, progressCallback
 		Adapter:   adapter,
 		Subnet:    subnet,
 		Devices:   devices,
+	}
+}
+
+// pingArgs builds a single-packet ping command for goos.
+// Windows (-w) and macOS (-W) take milliseconds. Linux iputils (-W) takes seconds,
+// so a millisecond value must not be passed through unchanged or the probe waits
+// that many seconds. The flag timeout is clamped to 5 seconds.
+func pingArgs(goos string, timeoutMs int, ip string) []string {
+	if timeoutMs > 5000 {
+		timeoutMs = 5000
+	}
+	if timeoutMs < 0 {
+		timeoutMs = 0
+	}
+
+	switch goos {
+	case "windows":
+		return []string{"ping", "-n", "1", "-w", fmt.Sprintf("%d", timeoutMs), ip}
+	case "darwin":
+		return []string{"ping", "-c", "1", "-W", fmt.Sprintf("%d", timeoutMs), ip}
+	default:
+		secs := timeoutMs / 1000
+		if timeoutMs%1000 != 0 {
+			secs++
+		}
+		if secs < 1 {
+			secs = 1
+		}
+		return []string{"ping", "-c", "1", "-W", fmt.Sprintf("%d", secs), ip}
 	}
 }
 
